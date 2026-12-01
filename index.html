@@ -22,14 +22,16 @@
     background: #eef1f4;
     color: var(--panel-text);
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    min-height: 100vh;
   }
+  @media (max-width: 900px) { body { flex-direction: column; } }
 
   /* ---------- Big timer display ---------- */
   #display {
     position: relative;
     flex: 1 1 auto;
-    min-height: 60vh;
+    min-height: 100vh;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -69,13 +71,31 @@
   @media (prefers-reduced-motion: reduce) { #display.red::before { animation: none; } }
 
   #display > * { position: relative; }
-  #clock { position: absolute; top: 16px; right: 20px; font-size: clamp(16px, 2.5vw, 28px); opacity: .85; font-variant-numeric: tabular-nums; }
-  #status { position: absolute; top: 16px; left: 20px; font-size: clamp(14px, 2vw, 22px); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .9; }
-  #name { font-size: clamp(36px, 8vw, 120px); font-weight: 700; line-height: 1.05; word-break: break-word; }
-  #span { font-size: clamp(16px, 2.5vw, 30px); opacity: .85; margin-top: 8px; font-variant-numeric: tabular-nums; }
-  #left { font-size: clamp(80px, 22vw, 340px); font-weight: 800; line-height: 1; margin-top: 16px; font-variant-numeric: tabular-nums; }
-  #leftLabel { font-size: clamp(18px, 3vw, 40px); opacity: .9; }
-  #next { position: absolute; bottom: 16px; left: 0; right: 0; font-size: clamp(14px, 2.2vw, 26px); opacity: .9; }
+  #topLeft, #next {
+    position: absolute; top: 16px;
+    font-size: clamp(14px, min(2.2vw, 3.5vh), 28px);
+    font-weight: 600; opacity: .9; font-variant-numeric: tabular-nums;
+    max-width: 48%;
+  }
+  #topLeft { left: 20px; text-align: left; display: flex; gap: .7em; align-items: baseline; }
+  #status { letter-spacing: .08em; text-transform: uppercase; }
+  #clock { font-weight: 400; }
+  #next { right: 20px; text-align: right; }
+  #name { font-size: clamp(32px, min(7vw, 10vh), 110px); font-weight: 700; line-height: 1.05; word-break: break-word; text-transform: uppercase; letter-spacing: .02em; }
+  #span { font-size: clamp(16px, min(2.5vw, 3.5vh), 30px); opacity: .85; margin-top: clamp(16px, 4vh, 48px); font-variant-numeric: tabular-nums; }
+  #left { font-size: clamp(72px, min(18vw, 30vh), 320px); font-weight: 800; line-height: 1; margin-top: clamp(12px, 3vh, 32px); font-variant-numeric: tabular-nums; }
+  #leftLabel { font-size: clamp(18px, min(3vw, 4.5vh), 40px); opacity: .9; }
+
+  /* Fullscreen: scale everything up */
+  #display:fullscreen { padding: 40px 32px; }
+  #display:fullscreen #topLeft,
+  #display:fullscreen #next { font-size: min(3.5vw, 5vh); top: 24px; }
+  #display:fullscreen #topLeft { left: 32px; }
+  #display:fullscreen #next { right: 32px; }
+  #display:fullscreen #name { font-size: min(11vw, 15vh); }
+  #display:fullscreen #span { font-size: min(4vw, 5.5vh); margin-top: 6vh; }
+  #display:fullscreen #left { font-size: min(30vw, 40vh); margin-top: 3vh; }
+  #display:fullscreen #leftLabel { font-size: min(5vw, 7vh); }
 
   #fsBtn {
     position: absolute; bottom: 14px; right: 16px;
@@ -88,19 +108,24 @@
   /* ---------- Controls panel ---------- */
   #panel {
     background: var(--panel);
-    border-top: 1px solid var(--border);
+    border-left: 1px solid var(--border);
     padding: 16px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px 24px;
-    max-width: 1200px;
-    width: 100%;
-    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    flex: 0 0 380px;
+    width: 380px;
+    height: 100vh;
+    position: sticky;
+    top: 0;
+    overflow-y: auto;
   }
-  @media (max-width: 760px) { #panel { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) {
+    #panel { width: 100%; flex-basis: auto; height: auto; position: static; border-left: 0; border-top: 1px solid var(--border); }
+  }
   h2 { font-size: 15px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
   textarea {
-    width: 100%; min-height: 260px; resize: vertical;
+    width: 100%; min-height: 240px; resize: vertical;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px;
     padding: 10px; border: 1px solid var(--border); border-radius: 8px;
   }
@@ -128,13 +153,12 @@
 <body>
 
 <section id="display" aria-live="polite">
-  <div id="status"></div>
-  <div id="clock"></div>
+  <div id="topLeft"><span id="status"></span><span id="clock"></span></div>
+  <div id="next"></div>
   <div id="name">—</div>
   <div id="span"></div>
   <div id="left"></div>
   <div id="leftLabel"></div>
-  <div id="next"></div>
   <button id="fsBtn" title="Toggle fullscreen (F)">⛶ Fullscreen</button>
 </section>
 
