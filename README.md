@@ -28,3 +28,17 @@ https://wells-wood-research.github.io/time-management/
 
 General rule: red covers the final third of the session (at most 10 min) and orange covers the third before that (at most 20 min left).
 Times round to 5 min, or to 2 min for very short sessions. Red shows moving stripes and orange shows dots, so you can tell them apart without colour.
+
+## Sounds
+
+| When | Sound |
+|---|---|
+| First session of the day starts | rising two-note chime |
+| A session ends | cheerful arpeggio |
+| Last session ends | brass fanfare |
+| Green → orange | single soft ping |
+| Orange → red | short two-tone alarm |
+
+Browsers only allow audio after you interact with the page, so click anywhere on the page once after opening it.
+A "Click anywhere to enable sounds" reminder shows until you do. Use the sidebar to turn sounds on or off, set the volume, and test each sound.
+Editing or shifting the schedule never plays a sound.
