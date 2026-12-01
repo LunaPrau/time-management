@@ -1,0 +1,30 @@
+# Conference Timekeeper
+
+A single-page timer for keeping a conference day to time. Live at
+https://wells-wood-research.github.io/time-management/
+
+## Use
+
+1. Paste the day's schedule, one session per line, then click **Apply** (or press Ctrl+Enter):
+
+   ```
+   10:00–11:00 · Eugene
+   11:00–12:00 · Marta
+   12:00–13:00 · Lunch
+   ```
+
+   Format: `HH:MM-HH:MM`, a separator (`·`, `|`, `-`, `:` or just a space), then the session name.
+2. The big display follows your computer's clock. It shows the current session and the whole minutes left.
+3. Use **−5 / −1 / +1 / +5 min** to move the schedule. Tick *Shift only the current & upcoming sessions* to leave sessions that have already finished unchanged.
+4. Press **F** or click the button for fullscreen. The schedule is saved in your browser.
+
+## Colours
+
+| Session length | Green | Orange | Red (striped) |
+|---|---|---|---|
+| 60 min | 60–21 | 20–11 | 10–1 |
+| 30 min | 30–21 | 20–11 | 10–1 |
+| 15 min | 15–11 | 10–6 | 5–1 |
+
+General rule: red covers the final third of the session (at most 10 min) and orange covers the third before that (at most 20 min left).
+Times round to 5 min, or to 2 min for very short sessions. Red shows moving stripes and orange shows dots, so you can tell them apart without colour.

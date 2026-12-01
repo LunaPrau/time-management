@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conference Timekeeper</title>
+<style>
+  :root {
+    --green: #1f8a4c;
+    --orange: #d9822b;
+    --red: #c62828;
+    --idle: #37474f;
+    --panel: #ffffff;
+    --panel-text: #1d2327;
+    --muted: #5f6b73;
+    --border: #d5dbe0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #eef1f4;
+    color: var(--panel-text);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- Big timer display ---------- */
+  #display {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 60vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: #fff;
+    background: var(--idle);
+    transition: background-color .6s ease;
+    padding: 24px 16px;
+    overflow: hidden;
+  }
+  #display.green  { background-color: var(--green); }
+  #display.orange { background-color: var(--orange); }
+  #display.red    { background-color: var(--red); }
+
+  /* Colourblind-friendly patterns: orange gets subtle dots, red gets bold warning stripes */
+  #display.orange::before,
+  #display.red::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  #display.orange::before {
+    background-image: radial-gradient(rgba(255,255,255,.18) 2px, transparent 2.5px);
+    background-size: 22px 22px;
+  }
+  #display.red::before {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgba(0,0,0,.28) 0 28px,
+      transparent 28px 56px
+    );
+    animation: stripes 2s linear infinite;
+  }
+  @keyframes stripes { to { background-position: 79px 0; } }
+  @media (prefers-reduced-motion: reduce) { #display.red::before { animation: none; } }
+
+  #display > * { position: relative; }
+  #clock { position: absolute; top: 16px; right: 20px; font-size: clamp(16px, 2.5vw, 28px); opacity: .85; font-variant-numeric: tabular-nums; }
+  #status { position: absolute; top: 16px; left: 20px; font-size: clamp(14px, 2vw, 22px); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .9; }
+  #name { font-size: clamp(36px, 8vw, 120px); font-weight: 700; line-height: 1.05; word-break: break-word; }
+  #span { font-size: clamp(16px, 2.5vw, 30px); opacity: .85; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  #left { font-size: clamp(80px, 22vw, 340px); font-weight: 800; line-height: 1; margin-top: 16px; font-variant-numeric: tabular-nums; }
+  #leftLabel { font-size: clamp(18px, 3vw, 40px); opacity: .9; }
+  #next { position: absolute; bottom: 16px; left: 0; right: 0; font-size: clamp(14px, 2.2vw, 26px); opacity: .9; }
+
+  #fsBtn {
+    position: absolute; bottom: 14px; right: 16px;
+    background: rgba(255,255,255,.18); color: #fff; border: 1px solid rgba(255,255,255,.4);
+    border-radius: 8px; padding: 6px 12px; font-size: 14px; cursor: pointer;
+  }
+  #fsBtn:hover { background: rgba(255,255,255,.3); }
+  :fullscreen #fsBtn { opacity: .25; }
+
+  /* ---------- Controls panel ---------- */
+  #panel {
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px 24px;
+    max-width: 1200px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  @media (max-width: 760px) { #panel { grid-template-columns: 1fr; } }
+  h2 { font-size: 15px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  textarea {
+    width: 100%; min-height: 260px; resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px;
+    padding: 10px; border: 1px solid var(--border); border-radius: 8px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  button {
+    font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: #f6f8fa; cursor: pointer;
+  }
+  button:hover { background: #e9edf1; }
+  button.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+  button.primary:hover { background: #1e40af; }
+  label { font-size: 14px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+  #errors { color: var(--red); font-size: 13px; white-space: pre-line; margin-top: 6px; }
+  #saved { font-size: 13px; color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 5px 6px; border-bottom: 1px solid #eef1f4; font-variant-numeric: tabular-nums; }
+  tr.past td { color: #9aa5ad; }
+  tr.current td { background: #fff7d6; font-weight: 600; }
+  .swatches { display: inline-flex; gap: 4px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+  .rule { font-size: 13px; color: var(--muted); line-height: 1.5; margin-top: 12px; }
+</style>
+</head>
+<body>
+
+<section id="display" aria-live="polite">
+  <div id="status"></div>
+  <div id="clock"></div>
+  <div id="name">—</div>
+  <div id="span"></div>
+  <div id="left"></div>
+  <div id="leftLabel"></div>
+  <div id="next"></div>
+  <button id="fsBtn" title="Toggle fullscreen (F)">⛶ Fullscreen</button>
+</section>
+
+<section id="panel">
+  <div>
+    <h2>Schedule</h2>
+    <textarea id="schedule" spellcheck="false" placeholder="10:00–11:00 · Speaker name"></textarea>
+    <div id="errors"></div>
+    <div class="row">
+      <button class="primary" id="applyBtn" title="Ctrl+Enter">Apply</button>
+      <span id="saved"></span>
+    </div>
+    <div class="row">
+      <span style="font-size:14px">Shift:</span>
+      <button data-shift="-5">−5 min</button>
+      <button data-shift="-1">−1 min</button>
+      <button data-shift="1">+1 min</button>
+      <button data-shift="5">+5 min</button>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="onlyUpcoming"> Shift only the current &amp; upcoming sessions (leave past ones alone)</label>
+    </div>
+  </div>
+  <div>
+    <h2>Today</h2>
+    <table id="table"><tbody></tbody></table>
+    <div class="rule">
+      <strong>Colour rule:</strong> red = final third of the session (max 10 min),
+      orange = the third before that (max 20 min left), green = the rest.
+      Thresholds are rounded to 5 min (or 2 min for very short sessions).
+      Red also shows moving stripes and orange shows dots, so you can tell them apart without relying on colour.
+    </div>
+  </div>
+</section>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'timekeeper.schedule.v1';
+  const DEFAULT_SCHEDULE = `10:00–11:00 · Eugene
+11:00–12:00 · Marta
+12:00–13:00 · Lunch
+13:00–13:30 · Immy
+13:30–14:30 · Tadas
+14:30–14:45 · Break
+14:45–15:15 · Jack
+15:15–15:45 · Maciek
+15:45–16:00 · Break
+16:00–16:30 · Anna
+16:30–17:00 · Parvathy`;
+
+  const $ = id => document.getElementById(id);
+  const ta = $('schedule');
+  let sessions = [];
+
+  // ---------- Parsing ----------
+  // One session per line: HH:MM-HH:MM <separator> Name
+  const LINE_RE = /^\s*(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})\s*(?:[·•|:\-–—,]\s*)?(.*?)\s*$/;
+
+  function parse(text) {
+    const out = [], errors = [];
+    text.split(/\r?\n/).forEach((line, i) => {
+      if (!line.trim()) return;
+      const m = line.match(LINE_RE);
+      if (!m) { errors.push(`Line ${i + 1}: can't read "${line.trim()}"`); return; }
+      const start = +m[1] * 60 + +m[2];
+      const end = +m[3] * 60 + +m[4];
+      if (+m[1] > 23 || +m[2] > 59 || +m[3] > 23 || +m[4] > 59) { errors.push(`Line ${i + 1}: invalid time`); return; }
+      if (end <= start) { errors.push(`Line ${i + 1}: end must be after start`); return; }
+      out.push({ start, end, name: m[5] || '(untitled)' });
+    });
+    out.sort((a, b) => a.start - b.start);
+    return { sessions: out, errors };
+  }
+
+  const fmt = mins => {
+    mins = ((mins % 1440) + 1440) % 1440;
+    return String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
+  };
+  const serialize = list => list.map(s => `${fmt(s.start)}–${fmt(s.end)} · ${s.name}`).join('\n');
+
+  // ---------- Colour thresholds ----------
+  // 60 min -> orange at 20, red at 10
+  // 30 min -> orange at 20, red at 10
+  // 15 min -> orange at 10, red at 5
+  // General: red = length/3 capped at 10, orange = 2 × red (so capped at 20).
+  // Rounded to the nearest 5 min, or nearest 2 min when below 5.
+  function roundNice(x) {
+    if (x >= 5) return Math.max(5, Math.round(x / 5) * 5);
+    return Math.max(1, Math.round(x / 2) * 2 || 1);
+  }
+  function thresholds(length) {
+    const red = Math.min(10, roundNice(length / 3));
+    const orange = Math.min(20, 2 * red);
+    return { red, orange };
+  }
+  function phase(length, minsLeft) {
+    const t = thresholds(length);
+    if (minsLeft <= t.red) return 'red';
+    if (minsLeft <= t.orange) return 'orange';
+    return 'green';
+  }
+
+  // ---------- Apply / save ----------
+  function apply(text, { save = true } = {}) {
+    const res = parse(text);
+    $('errors').textContent = res.errors.join('\n');
+    sessions = res.sessions;
+    if (save) {
+      try { localStorage.setItem(STORAGE_KEY, text); $('saved').textContent = 'Saved in this browser'; } catch (e) {}
+    }
+    renderTable();
+    tick();
+  }
+
+  function shift(delta) {
+    const res = parse(ta.value);
+    if (res.errors.length) { $('errors').textContent = 'Fix errors before shifting:\n' + res.errors.join('\n'); return; }
+    const nowMin = nowMinutes();
+    const only = $('onlyUpcoming').checked;
+    res.sessions.forEach(s => {
+      if (!only || s.end > nowMin) { s.start += delta; s.end += delta; }
+    });
+    ta.value = serialize(res.sessions);
+    apply(ta.value);
+  }
+
+  // ---------- Time ----------
+  function nowMinutes() {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60 + d.getMilliseconds() / 60000;
+  }
+
+  function renderTable() {
+    const now = nowMinutes();
+    const tbody = $('table').tBodies[0];
+    tbody.innerHTML = '';
+    sessions.forEach(s => {
+      const tr = document.createElement('tr');
+      if (s.end <= now) tr.className = 'past';
+      else if (s.start <= now) tr.className = 'current';
+      const len = s.end - s.start;
+      const t = thresholds(len);
+      tr.innerHTML = `<td>${fmt(s.start)}–${fmt(s.end)}</td><td></td><td>${len} min</td>
+        <td title="orange at ${t.orange} min left, red at ${t.red} min left">
+          <span class="swatches"><span class="sw" style="background:var(--orange)"></span>${t.orange}
+          <span class="sw" style="background:var(--red)"></span>${t.red}</span></td>`;
+      tr.children[1].textContent = s.name;
+      tbody.appendChild(tr);
+    });
+  }
+
+  let lastTableKey = '';
+  function tick() {
+    const d = new Date();
+    const now = nowMinutes();
+    $('clock').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+
+    const display = $('display');
+    const current = sessions.find(s => s.start <= now && now < s.end);
+    const upcoming = sessions.find(s => s.start > now);
+    let cls = '';
+
+    if (current) {
+      const len = current.end - current.start;
+      // Whole minutes remaining, counting down minute by minute (60 at the start, 1 in the final minute)
+      const left = Math.ceil(current.end - now - 1e-9);
+      cls = phase(len, left);
+      $('status').textContent = 'Now';
+      $('name').textContent = current.name;
+      $('span').textContent = `${fmt(current.start)}–${fmt(current.end)}`;
+      $('left').textContent = left;
+      $('leftLabel').textContent = left === 1 ? 'minute left' : 'minutes left';
+    } else if (upcoming) {
+      const until = Math.ceil(upcoming.start - now - 1e-9);
+      $('status').textContent = sessions.some(s => s.end <= now) ? 'Gap' : 'Up next';
+      $('name').textContent = upcoming.name;
+      $('span').textContent = `${fmt(upcoming.start)}–${fmt(upcoming.end)}`;
+      $('left').textContent = until > 99 ? fmt(upcoming.start) : until;
+      $('leftLabel').textContent = until > 99 ? 'start time' : (until === 1 ? 'minute until start' : 'minutes until start');
+    } else {
+      $('status').textContent = sessions.length ? 'Done' : '';
+      $('name').textContent = sessions.length ? 'All sessions finished' : 'Paste a schedule below';
+      $('span').textContent = '';
+      $('left').textContent = '';
+      $('leftLabel').textContent = '';
+    }
+
+    const nextAfter = current ? sessions.find(s => s.start >= current.end) : null;
+    $('next').textContent = nextAfter ? `Next: ${nextAfter.name} at ${fmt(nextAfter.start)}` : '';
+
+    display.classList.remove('green', 'orange', 'red');
+    if (cls) display.classList.add(cls);
+
+    const tableKey = sessions.map(s => (s.end <= now ? 'p' : s.start <= now ? 'c' : 'f')).join('');
+    if (tableKey !== lastTableKey) { lastTableKey = tableKey; renderTable(); }
+  }
+
+  // Tick exactly on each second boundary so minute changes happen on time
+  function loop() {
+    tick();
+    setTimeout(loop, 1000 - (Date.now() % 1000) + 5);
+  }
+
+  // ---------- Fullscreen & wake lock ----------
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else $('display').requestFullscreen?.();
+  }
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', keepAwake);
+
+  // ---------- Wire up ----------
+  $('applyBtn').onclick = () => apply(ta.value);
+  $('fsBtn').onclick = toggleFullscreen;
+  document.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => shift(+b.dataset.shift));
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(ta.value); } });
+  document.addEventListener('keydown', e => {
+    if (e.target === ta) return;
+    if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+  });
+
+  let stored = null;
+  try { stored = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+  ta.value = stored || DEFAULT_SCHEDULE;
+  apply(ta.value, { save: false });
+  keepAwake();
+  loop();
+
+  // Expose for testing
+  window.__timekeeper = { parse, thresholds, phase };
+})();
+</script>
+</body>
+</html>
