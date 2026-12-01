@@ -77,10 +77,11 @@
     font-weight: 600; opacity: .9; font-variant-numeric: tabular-nums;
     max-width: 48%;
   }
-  #topLeft { left: 20px; text-align: left; display: flex; gap: .7em; align-items: baseline; }
-  #status { letter-spacing: .08em; text-transform: uppercase; }
-  #clock { font-weight: 400; }
-  #next { right: 20px; text-align: right; }
+  #topLeft, #next { display: flex; flex-direction: column; gap: .15em; }
+  #topLeft { left: 20px; text-align: left; align-items: flex-start; }
+  #next { right: 20px; text-align: right; align-items: flex-end; }
+  #status, #nextLabel { letter-spacing: .08em; text-transform: uppercase; }
+  #clock, #nextName { font-weight: 400; }
   #name { font-size: clamp(32px, min(7vw, 10vh), 110px); font-weight: 700; line-height: 1.05; word-break: break-word; text-transform: uppercase; letter-spacing: .02em; }
   #span { font-size: clamp(16px, min(2.5vw, 3.5vh), 30px); opacity: .85; margin-top: clamp(16px, 4vh, 48px); font-variant-numeric: tabular-nums; }
   #left { font-size: clamp(72px, min(18vw, 30vh), 320px); font-weight: 800; line-height: 1; margin-top: clamp(12px, 3vh, 32px); font-variant-numeric: tabular-nums; }
@@ -154,7 +155,7 @@
 
 <section id="display" aria-live="polite">
   <div id="topLeft"><span id="status"></span><span id="clock"></span></div>
-  <div id="next"></div>
+  <div id="next"><span id="nextLabel"></span><span id="nextName"></span></div>
   <div id="name">—</div>
   <div id="span"></div>
   <div id="left"></div>
@@ -347,7 +348,8 @@
     }
 
     const nextAfter = current ? sessions.find(s => s.start >= current.end) : null;
-    $('next').textContent = nextAfter ? `NEXT ${nextAfter.name} at ${fmt(nextAfter.start)}` : '';
+    $('nextLabel').textContent = nextAfter ? 'Next' : '';
+    $('nextName').textContent = nextAfter ? `${nextAfter.name} at ${fmt(nextAfter.start)}` : '';
 
     display.classList.remove('green', 'orange', 'red');
     if (cls) display.classList.add(cls);
