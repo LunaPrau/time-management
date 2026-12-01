@@ -1,7 +1,7 @@
 # Conference Timekeeper
 
 A single-page timer for keeping a conference day to time. Live at
-https://wells-wood-research.github.io/time-management/
+https://lunaprau.github.io/time-management/
 
 ## Use
 
