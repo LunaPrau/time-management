@@ -84,6 +84,7 @@
   @media (prefers-reduced-motion: reduce) { #display.red::before { animation: none; } }
 
   #display > * { position: relative; }
+  #display > #confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; display: none; }
   #topLeft, #next {
     position: absolute; top: 16px;
     font-size: clamp(14px, min(2.2vw, 3.5vh), 28px);
@@ -180,6 +181,7 @@
   <div id="span"></div>
   <div id="left"></div>
   <div id="leftLabel"></div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
   <div id="soundHint">🔇 Click anywhere to enable sounds</div>
   <button id="fsBtn" title="Toggle fullscreen (F)">⛶ Fullscreen</button>
 </section>
@@ -214,7 +216,7 @@
       <span style="font-size:14px">Test:</span>
       <button data-sound="start">Day start</button>
       <button data-sound="end">Session end</button>
-      <button data-sound="fanfare">Day end</button>
+      <button data-sound="fanfare">Day end 🎉</button>
       <button data-sound="ping">→ Orange</button>
       <button data-sound="alarm">→ Red</button>
     </div>
@@ -409,7 +411,8 @@
     };
     if (prevState) {
       if (prevState.idx !== -1 && state.idx !== prevState.idx) {
-        playSound(state.allDone ? 'fanfare' : 'end');          // a session just ended
+        if (state.allDone) { playSound('fanfare'); launchConfetti(); }   // last session ended
+        else playSound('end');                                            // a session ended
       } else if (!prevState.anyStarted && state.anyStarted) {
         playSound('start');                                     // first session of the day
       } else if (state.idx !== -1 && state.idx === prevState.idx && state.phase !== prevState.phase) {
@@ -527,6 +530,88 @@
     SOUNDS[name](audioCtx.currentTime + 0.05);
   }
 
+  // ---------- Confetti (day end) ----------
+  const CONFETTI_COLOURS = ['#ffd166', '#ef476f', '#06d6a0', '#118ab2', '#ffffff', '#f78c6b', '#9b5de5', '#00bbf9'];
+  let confettiPieces = [], confettiUntil = 0, confettiRunning = false;
+
+  function launchConfetti(duration = 7000) {
+    const canvas = $('confetti');
+    if (!canvas.getContext) return;
+    canvas.style.display = 'block';
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const unit = Math.max(6, Math.min(w, h) / 90);   // piece size scales with the screen
+    const burst = Math.round(Math.min(400, (w * h) / 5000));
+    // Two cannons from the bottom corners, shooting up and inwards
+    for (let i = 0; i < burst; i++) {
+      const left = i % 2 === 0;
+      const angle = (left ? -60 : -120) + (Math.random() - 0.5) * 40;
+      const speed = h * (0.022 + Math.random() * 0.018);
+      confettiPieces.push(makePiece(left ? 0 : w, h, angle, speed, unit));
+    }
+    confettiUntil = performance.now() + duration;
+    if (!confettiRunning) { confettiRunning = true; requestAnimationFrame(confettiFrame); }
+  }
+
+  function makePiece(x, y, angleDeg, speed, unit) {
+    const a = angleDeg * Math.PI / 180;
+    return {
+      x, y,
+      vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+      w: unit * (0.8 + Math.random() * 0.8), h: unit * (0.4 + Math.random() * 0.5),
+      rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 0.3,
+      wobble: Math.random() * Math.PI * 2, vw: 0.05 + Math.random() * 0.08,
+      colour: CONFETTI_COLOURS[(Math.random() * CONFETTI_COLOURS.length) | 0],
+      round: Math.random() < 0.25,
+    };
+  }
+
+  let lastFrame = 0;
+  function confettiFrame(t) {
+    const canvas = $('confetti');
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const dt = lastFrame ? Math.min(3, (t - lastFrame) / 16.67) : 1;   // frame-rate independent
+    lastFrame = t;
+    const unit = Math.max(6, Math.min(w, h) / 90);
+
+    // Keep it raining from the top across the whole width until the time is up
+    if (t < confettiUntil) {
+      const rate = Math.max(2, Math.round(w / 500)) * dt;
+      for (let i = 0; i < rate; i++)
+        confettiPieces.push(makePiece(Math.random() * w, -unit * 2, 90 + (Math.random() - 0.5) * 30, h * 0.004 * (1 + Math.random()), unit));
+    }
+
+    const gravity = h * 0.00045, drag = 0.985;
+    confettiPieces = confettiPieces.filter(p => p.y < h + unit * 4 && p.x > -w * 0.2 && p.x < w * 1.2);
+    for (const p of confettiPieces) {
+      p.vx *= Math.pow(drag, dt);
+      p.vy = p.vy * Math.pow(drag, dt) + gravity * dt;
+      p.vy = Math.min(p.vy, h * 0.006);                                 // terminal velocity: flutter down
+      p.wobble += p.vw * dt;
+      p.x += (p.vx + Math.sin(p.wobble) * unit * 0.15) * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vr * dt;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.scale(1, Math.cos(p.wobble));                                 // flip as it tumbles
+      ctx.fillStyle = p.colour;
+      if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.h, 0, Math.PI * 2); ctx.fill(); }
+      else ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    }
+
+    if (confettiPieces.length || t < confettiUntil) requestAnimationFrame(confettiFrame);
+    else { confettiRunning = false; lastFrame = 0; ctx.clearRect(0, 0, w, h); canvas.style.display = 'none'; }
+  }
+
   // ---------- Wire up ----------
   ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => {
     if (soundOn) unlockAudio();
@@ -536,7 +621,10 @@
   $('volume').value = volume;
   $('soundOn').onchange = e => { soundOn = e.target.checked; saveSound(); if (soundOn) unlockAudio(); tick(); };
   $('volume').oninput = e => { volume = +e.target.value; if (master) master.gain.value = volume; saveSound(); };
-  document.querySelectorAll('[data-sound]').forEach(b => b.onclick = () => playSound(b.dataset.sound, true));
+  document.querySelectorAll('[data-sound]').forEach(b => b.onclick = () => {
+    playSound(b.dataset.sound, true);
+    if (b.dataset.sound === 'fanfare') launchConfetti();
+  });
   $('applyBtn').onclick = () => apply(ta.value);
   $('fsBtn').onclick = toggleFullscreen;
   document.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => shift(+b.dataset.shift));
@@ -554,7 +642,7 @@
   loop();
 
   // Expose for testing
-  window.__timekeeper = { parse, thresholds, phase, SOUNDS, tick };
+  window.__timekeeper = { parse, thresholds, phase, SOUNDS, tick, launchConfetti };
 })();
 </script>
 </body>

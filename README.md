@@ -38,7 +38,7 @@ Sessions under 3 min are split into exact thirds, measured in seconds. Red shows
 |---|---|
 | First session of the day starts | rising two-note chime |
 | A session ends | cheerful arpeggio |
-| Last session ends | brass fanfare |
+| Last session ends | brass fanfare + confetti across the screen |
 | Green → orange | single soft ping |
 | Orange → red | short two-tone alarm |
 
