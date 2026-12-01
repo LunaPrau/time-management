@@ -48,26 +48,39 @@
   #display.red    { background-color: var(--red); }
 
   /* Colourblind-friendly patterns: orange gets subtle dots, red gets bold warning stripes */
+  #display {
+    /* Pattern sizes scale with the screen (vmin) so they look the same on a laptop or a projector */
+    --stripe: clamp(32px, 7vmin, 160px);               /* one dark + one clear stripe, measured across the stripes */
+    --stripe-shift: calc(var(--stripe) * 1.41421356);  /* the same period measured horizontally for 45° stripes */
+    --dot: clamp(16px, 2.6vmin, 48px);
+  }
   #display.orange::before,
   #display.red::before {
     content: "";
     position: absolute;
-    inset: 0;
+    top: 0; bottom: 0; right: 0; left: 0;
     pointer-events: none;
   }
   #display.orange::before {
-    background-image: radial-gradient(rgba(255,255,255,.18) 2px, transparent 2.5px);
-    background-size: 22px 22px;
+    background-image: radial-gradient(circle closest-side, rgba(255,255,255,.2) 0 20%, transparent 26%);
+    background-size: var(--dot) var(--dot);
   }
   #display.red::before {
+    /* Wider than the screen by exactly one stripe period, sliding by one period per cycle.
+       The loop is seamless and the edge of the layer never comes into view. */
+    left: calc(-1 * var(--stripe-shift) - 2px);
     background-image: repeating-linear-gradient(
       -45deg,
-      rgba(0,0,0,.28) 0 28px,
-      transparent 28px 56px
+      rgba(0,0,0,.28) 0 calc(var(--stripe) / 2),
+      transparent calc(var(--stripe) / 2) var(--stripe)
     );
+    will-change: transform;
     animation: stripes 2s linear infinite;
   }
-  @keyframes stripes { to { background-position: 79px 0; } }
+  @keyframes stripes {
+    from { transform: translateX(0); }
+    to   { transform: translateX(var(--stripe-shift)); }
+  }
   @media (prefers-reduced-motion: reduce) { #display.red::before { animation: none; } }
 
   #display > * { position: relative; }
