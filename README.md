@@ -34,13 +34,17 @@ Sessions under 3 min are split into exact thirds, measured in seconds. Red shows
 
 ## Sounds
 
-| When | Sound |
-|---|---|
-| First session of the day starts | rising two-note chime |
-| A session ends | cheerful arpeggio |
-| Last session ends | brass fanfare + confetti across the screen |
-| Green → orange | single soft ping |
-| Orange → red | short two-tone alarm |
+There are two sound styles, which you pick in the sidebar. The day-end fanfare and confetti are the same in both.
+
+| When | Retro arcade (default) | Chimes |
+|---|---|---|
+| First session of the day starts | 8-bit "ready, set, go!" with a power-up zoom | rising two-note chime |
+| A session ends | bouncy 8-bit "stage clear" jingle | cheerful arpeggio |
+| Last session ends | brass fanfare + confetti | brass fanfare + confetti |
+| Green → orange | cartoon "uh-oh!" | single soft ping |
+| Orange → red | "red alert" klaxon, three rising whoops | short two-tone alarm |
+
+All sounds are original and generated in the browser, so there are no audio files.
 
 Browsers only allow audio after you interact with the page, so click anywhere on the page once after opening it.
 A "Click anywhere to enable sounds" reminder shows until you do. Use the sidebar to turn sounds on or off, set the volume, and test each sound.

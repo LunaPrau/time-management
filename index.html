@@ -213,6 +213,14 @@
       <label>Volume <input type="range" id="volume" min="0" max="1" step="0.05" value="0.7"></label>
     </div>
     <div class="row">
+      <label>Style
+        <select id="soundStyle">
+          <option value="retro">Retro arcade (8-bit)</option>
+          <option value="classic">Chimes</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
       <span style="font-size:14px">Test:</span>
       <button data-sound="start">Day start</button>
       <button data-sound="end">Session end</button>
@@ -446,13 +454,14 @@
 
   // ---------- Sounds (synthesised with Web Audio, no files needed) ----------
   const SOUND_KEY = 'timekeeper.sound.v1';
-  let soundOn = true, volume = 0.7, audioCtx = null, master = null;
+  let soundOn = true, volume = 0.7, soundStyle = 'retro', audioCtx = null, master = null, waves = {};
   try {
     const st = JSON.parse(localStorage.getItem(SOUND_KEY) || '{}');
     if (typeof st.on === 'boolean') soundOn = st.on;
     if (typeof st.volume === 'number') volume = st.volume;
+    if (st.style === 'retro' || st.style === 'classic') soundStyle = st.style;
   } catch (e) {}
-  const saveSound = () => { try { localStorage.setItem(SOUND_KEY, JSON.stringify({ on: soundOn, volume })); } catch (e) {} };
+  const saveSound = () => { try { localStorage.setItem(SOUND_KEY, JSON.stringify({ on: soundOn, volume, style: soundStyle })); } catch (e) {} };
 
   // Browsers only allow audio after a user gesture, so unlock on first click/key
   function unlockAudio() {
@@ -463,15 +472,30 @@
       master = audioCtx.createGain();
       master.gain.value = volume;
       master.connect(audioCtx.destination);
+      // NES-style pulse waves (25% and 12.5% duty) for the 8-bit sounds
+      const pulse = d => {
+        const n = 64, re = new Float32Array(n), im = new Float32Array(n);
+        for (let k = 1; k < n; k++) re[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * d);
+        return audioCtx.createPeriodicWave(re, im);
+      };
+      waves = { pulse25: pulse(0.25), pulse12: pulse(0.125) };
     }
     if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
   }
 
-  function tone(freq, t0, dur, { type = 'sine', gain = 0.3, attack = 0.01, sustain = false, filter = 0 } = {}) {
+  // to: slide to this frequency over `slide` seconds (default: whole note); vibrato: { rate Hz, depth Hz }
+  function tone(freq, t0, dur, { type = 'sine', gain = 0.3, attack = 0.01, sustain = false, filter = 0, to = 0, slide = 0, vibrato = null } = {}) {
     const o = audioCtx.createOscillator();
     const g = audioCtx.createGain();
-    o.type = type;
-    o.frequency.value = freq;
+    if (waves[type]) o.setPeriodicWave(waves[type]); else o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + (slide || dur));
+    if (vibrato) {
+      const lfo = audioCtx.createOscillator(), lg = audioCtx.createGain();
+      lfo.frequency.value = vibrato.rate; lg.gain.value = vibrato.depth;
+      lfo.connect(lg); lg.connect(o.frequency);
+      lfo.start(t0); lfo.stop(t0 + dur + 0.05);
+    }
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
     if (sustain) g.gain.setValueAtTime(gain, Math.max(t0 + attack, t0 + dur - 0.06));
@@ -495,30 +519,94 @@
     tone(f * 1.006, t, d, { type: 'sawtooth', gain: g * 0.7, attack: 0.04, sustain: true, filter: 1800 });
   };
 
+  // 8-bit drum: a burst of filtered noise
+  function noise(t0, dur, { gain = 0.2, filter = 3000 } = {}) {
+    const len = Math.ceil(audioCtx.sampleRate * dur);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = audioCtx.createBufferSource(), f = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
+    src.buffer = buf; f.type = 'lowpass'; f.frequency.value = filter;
+    g.gain.setValueAtTime(gain, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(t0);
+  }
+  // Note name -> frequency, e.g. hz('C5') = 523.25, hz('F#4')
+  const hz = name => {
+    const m = name.match(/^([A-G])(#?)(\d)$/);
+    const semi = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0);
+    return 440 * 2 ** ((semi + (+m[3] + 1) * 12 - 69) / 12);
+  };
+  const chip = (note, t, d, opts = {}) => tone(hz(note), t, d, { type: 'pulse25', gain: 0.1, attack: 0.003, sustain: true, ...opts });
+  const bass = (note, t, d, g = 0.28) => tone(hz(note), t, d, { type: 'triangle', gain: g, attack: 0.003, sustain: true });
+
   const N = { C4: 261.63, G4: 392.0, C5: 523.25, E5: 659.25, G5: 783.99, C6: 1046.5, E6: 1318.5, G6: 1567.98 };
-  const SOUNDS = {
-    // Day start: bright two-note "ding-dong" upwards
-    start: t => { bell(N.G5, t, 0.9, 0.35); bell(N.C6, t + 0.25, 1.6, 0.35); },
-    // Session end: cheerful rising major arpeggio with a sparkle on top
-    end: t => {
-      [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => bell(f, t + i * 0.11, 0.9, 0.28));
-      bell(N.E6, t + 0.48, 1.3, 0.16);
-      bell(N.G6, t + 0.56, 1.3, 0.12);
+
+  const STYLES = {
+    // Original 8-bit sounds in a retro arcade/racing-game spirit
+    retro: {
+      // "Ready… set… GO!": three quick blips, a wobbly power-up zoom, then a chord stab with a drum hit
+      start: t => {
+        chip('G4', t, 0.07, { type: 'pulse12' });
+        chip('C5', t + 0.11, 0.07, { type: 'pulse12' });
+        chip('E5', t + 0.22, 0.07, { type: 'pulse12' });
+        tone(hz('C5'), t + 0.36, 0.42, { type: 'pulse25', gain: 0.09, attack: 0.005, sustain: true, to: hz('C7'), vibrato: { rate: 16, depth: 40 } });
+        ['C6', 'E6', 'G6'].forEach(n => chip(n, t + 0.82, 0.32, { gain: 0.06 }));
+        bass('C3', t + 0.82, 0.36);
+        noise(t + 0.82, 0.18, { gain: 0.25, filter: 5000 });
+      },
+      // "Stage clear!": a bouncy little 8-bit victory jingle with bass and a sparkle on top
+      end: t => {
+        const s = 0.085;  // one step
+        [['C6', 0, 1], ['G5', 1, 1], ['C6', 2, 1], ['E6', 3, 1], ['D6', 4, 1], ['E6', 5, 1], ['G6', 6, 4]]
+          .forEach(([n, at, len]) => chip(n, t + at * s, len * s - 0.012));
+        [['C4', 0, 2], ['G3', 2, 2], ['C4', 4, 2], ['C3', 6, 4]].forEach(([n, at, len]) => bass(n, t + at * s, len * s - 0.01));
+        ['G6', 'C7', 'E7', 'G7'].forEach((n, i) => chip(n, t + (7 + i * 0.5) * s, 0.05, { type: 'pulse12', gain: 0.045 }));
+        noise(t, 0.06, { gain: 0.15, filter: 6000 });
+        noise(t + 6 * s, 0.12, { gain: 0.18, filter: 4000 });
+      },
+      // Green -> orange: a cartoon "uh-oh!" with a droopy bend
+      ping: t => {
+        chip('A5', t, 0.12, { vibrato: { rate: 9, depth: 6 } });
+        tone(hz('F5'), t + 0.17, 0.34, { type: 'pulse25', gain: 0.1, attack: 0.003, sustain: true, to: hz('D5'), slide: 0.34, vibrato: { rate: 7, depth: 8 } });
+      },
+      // Orange -> red: a proper "red alert" klaxon, three rising whoops
+      alarm: t => {
+        for (let i = 0; i < 3; i++) {
+          const t0 = t + i * 0.5;
+          tone(300, t0, 0.44, { type: 'sawtooth', gain: 0.13, attack: 0.01, sustain: true, filter: 3200, to: 900, slide: 0.42 });
+          tone(150, t0, 0.44, { type: 'square', gain: 0.07, attack: 0.01, sustain: true, filter: 2000, to: 450, slide: 0.42 });
+        }
+      },
     },
-    // Day end: short brass fanfare finishing on a big C major chord
+    // The original gentle chime set
+    classic: {
+      start: t => { bell(N.G5, t, 0.9, 0.35); bell(N.C6, t + 0.25, 1.6, 0.35); },
+      end: t => {
+        [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => bell(f, t + i * 0.11, 0.9, 0.28));
+        bell(N.E6, t + 0.48, 1.3, 0.16);
+        bell(N.G6, t + 0.56, 1.3, 0.12);
+      },
+      ping: t => bell(N.G6, t, 1.2, 0.3),
+      alarm: t => {
+        for (let i = 0; i < 4; i++)
+          tone(i % 2 ? 740 : 988, t + i * 0.2, 0.18, { type: 'square', gain: 0.16, attack: 0.005, sustain: true, filter: 2500 });
+      },
+    },
+  };
+
+  const SOUNDS = {
+    start: t => STYLES[soundStyle].start(t),
+    end: t => STYLES[soundStyle].end(t),
+    ping: t => STYLES[soundStyle].ping(t),
+    alarm: t => STYLES[soundStyle].alarm(t),
+    // Day end: short brass fanfare finishing on a big C major chord (same in every style)
     fanfare: t => {
       brass(N.G4, t, 0.14); brass(N.C5, t + 0.17, 0.14); brass(N.E5, t + 0.34, 0.14);
       brass(N.G5, t + 0.51, 0.45);
       brass(N.E5, t + 1.0, 0.14);
       [N.C4, N.C5, N.E5, N.G5, N.C6].forEach(f => brass(f, t + 1.17, 1.8, 0.11));
       [N.C6, N.E6, N.G6].forEach((f, i) => bell(f, t + 1.17 + i * 0.08, 1.8, 0.12));
-    },
-    // Green -> orange: a single gentle ping
-    ping: t => bell(N.G6, t, 1.2, 0.3),
-    // Orange -> red: short two-tone alarm blare
-    alarm: t => {
-      for (let i = 0; i < 4; i++)
-        tone(i % 2 ? 740 : 988, t + i * 0.2, 0.18, { type: 'square', gain: 0.16, attack: 0.005, sustain: true, filter: 2500 });
     },
   };
 
@@ -620,6 +708,8 @@
   $('soundOn').checked = soundOn;
   $('volume').value = volume;
   $('soundOn').onchange = e => { soundOn = e.target.checked; saveSound(); if (soundOn) unlockAudio(); tick(); };
+  $('soundStyle').value = soundStyle;
+  $('soundStyle').onchange = e => { soundStyle = e.target.value; saveSound(); };
   $('volume').oninput = e => { volume = +e.target.value; if (master) master.gain.value = volume; saveSound(); };
   document.querySelectorAll('[data-sound]').forEach(b => b.onclick = () => {
     playSound(b.dataset.sound, true);
