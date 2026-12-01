@@ -213,14 +213,6 @@
       <label>Volume <input type="range" id="volume" min="0" max="1" step="0.05" value="0.7"></label>
     </div>
     <div class="row">
-      <label>Style
-        <select id="soundStyle">
-          <option value="retro">Retro arcade (8-bit)</option>
-          <option value="classic">Chimes</option>
-        </select>
-      </label>
-    </div>
-    <div class="row">
       <span style="font-size:14px">Test:</span>
       <button data-sound="start">Day start</button>
       <button data-sound="end">Session end</button>
@@ -454,14 +446,13 @@
 
   // ---------- Sounds (synthesised with Web Audio, no files needed) ----------
   const SOUND_KEY = 'timekeeper.sound.v1';
-  let soundOn = true, volume = 0.7, soundStyle = 'retro', audioCtx = null, master = null, waves = {};
+  let soundOn = true, volume = 0.7, audioCtx = null, master = null, waves = {};
   try {
     const st = JSON.parse(localStorage.getItem(SOUND_KEY) || '{}');
     if (typeof st.on === 'boolean') soundOn = st.on;
     if (typeof st.volume === 'number') volume = st.volume;
-    if (st.style === 'retro' || st.style === 'classic') soundStyle = st.style;
   } catch (e) {}
-  const saveSound = () => { try { localStorage.setItem(SOUND_KEY, JSON.stringify({ on: soundOn, volume, style: soundStyle })); } catch (e) {} };
+  const saveSound = () => { try { localStorage.setItem(SOUND_KEY, JSON.stringify({ on: soundOn, volume })); } catch (e) {} };
 
   // Browsers only allow audio after a user gesture, so unlock on first click/key
   function unlockAudio() {
@@ -510,15 +501,6 @@
     node.connect(g); g.connect(master);
     o.start(t0); o.stop(t0 + dur + 0.05);
   }
-  const bell = (f, t, d, g = 0.3) => {
-    tone(f, t, d, { gain: g });
-    tone(f * 2, t, d * 0.6, { gain: g * 0.3 });
-    tone(f * 3, t, d * 0.3, { gain: g * 0.1 });
-  };
-  const brass = (f, t, d, g = 0.16) => {
-    tone(f, t, d, { type: 'sawtooth', gain: g, attack: 0.03, sustain: true, filter: 1800 });
-    tone(f * 1.006, t, d, { type: 'sawtooth', gain: g * 0.7, attack: 0.04, sustain: true, filter: 1800 });
-  };
 
   // 8-bit drum: a burst of filtered noise
   function noise(t0, dur, { gain = 0.2, filter = 3000 } = {}) {
@@ -541,73 +523,56 @@
   const chip = (note, t, d, opts = {}) => tone(hz(note), t, d, { type: 'pulse25', gain: 0.1, attack: 0.003, sustain: true, ...opts });
   const bass = (note, t, d, g = 0.28) => tone(hz(note), t, d, { type: 'triangle', gain: g, attack: 0.003, sustain: true });
 
-  const N = { C4: 261.63, G4: 392.0, C5: 523.25, E5: 659.25, G5: 783.99, C6: 1046.5, E6: 1318.5, G6: 1567.98 };
-
-  const STYLES = {
-    // Original 8-bit sounds in a retro arcade/racing-game spirit
-    retro: {
-      // "Ready… set… GO!": three quick blips, a wobbly power-up zoom, then a chord stab with a drum hit
-      start: t => {
-        chip('G4', t, 0.07, { type: 'pulse12' });
-        chip('C5', t + 0.11, 0.07, { type: 'pulse12' });
-        chip('E5', t + 0.22, 0.07, { type: 'pulse12' });
-        tone(hz('C5'), t + 0.36, 0.42, { type: 'pulse25', gain: 0.09, attack: 0.005, sustain: true, to: hz('C7'), vibrato: { rate: 16, depth: 40 } });
-        ['C6', 'E6', 'G6'].forEach(n => chip(n, t + 0.82, 0.32, { gain: 0.06 }));
-        bass('C3', t + 0.82, 0.36);
-        noise(t + 0.82, 0.18, { gain: 0.25, filter: 5000 });
-      },
-      // "Stage clear!": a bouncy little 8-bit victory jingle with bass and a sparkle on top
-      end: t => {
-        const s = 0.085;  // one step
-        [['C6', 0, 1], ['G5', 1, 1], ['C6', 2, 1], ['E6', 3, 1], ['D6', 4, 1], ['E6', 5, 1], ['G6', 6, 4]]
-          .forEach(([n, at, len]) => chip(n, t + at * s, len * s - 0.012));
-        [['C4', 0, 2], ['G3', 2, 2], ['C4', 4, 2], ['C3', 6, 4]].forEach(([n, at, len]) => bass(n, t + at * s, len * s - 0.01));
-        ['G6', 'C7', 'E7', 'G7'].forEach((n, i) => chip(n, t + (7 + i * 0.5) * s, 0.05, { type: 'pulse12', gain: 0.045 }));
-        noise(t, 0.06, { gain: 0.15, filter: 6000 });
-        noise(t + 6 * s, 0.12, { gain: 0.18, filter: 4000 });
-      },
-      // Green -> orange: a cartoon "uh-oh!" with a droopy bend
-      ping: t => {
-        chip('A5', t, 0.12, { vibrato: { rate: 9, depth: 6 } });
-        tone(hz('F5'), t + 0.17, 0.34, { type: 'pulse25', gain: 0.1, attack: 0.003, sustain: true, to: hz('D5'), slide: 0.34, vibrato: { rate: 7, depth: 8 } });
-      },
-      // Orange -> red: a proper "red alert" klaxon, three rising whoops
-      alarm: t => {
-        for (let i = 0; i < 3; i++) {
-          const t0 = t + i * 0.5;
-          tone(300, t0, 0.44, { type: 'sawtooth', gain: 0.13, attack: 0.01, sustain: true, filter: 3200, to: 900, slide: 0.42 });
-          tone(150, t0, 0.44, { type: 'square', gain: 0.07, attack: 0.01, sustain: true, filter: 2000, to: 450, slide: 0.42 });
-        }
-      },
-    },
-    // The original gentle chime set
-    classic: {
-      start: t => { bell(N.G5, t, 0.9, 0.35); bell(N.C6, t + 0.25, 1.6, 0.35); },
-      end: t => {
-        [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => bell(f, t + i * 0.11, 0.9, 0.28));
-        bell(N.E6, t + 0.48, 1.3, 0.16);
-        bell(N.G6, t + 0.56, 1.3, 0.12);
-      },
-      ping: t => bell(N.G6, t, 1.2, 0.3),
-      alarm: t => {
-        for (let i = 0; i < 4; i++)
-          tone(i % 2 ? 740 : 988, t + i * 0.2, 0.18, { type: 'square', gain: 0.16, attack: 0.005, sustain: true, filter: 2500 });
-      },
-    },
-  };
-
+  // All sounds are original 8-bit chiptunes in a retro arcade/racing-game spirit
   const SOUNDS = {
-    start: t => STYLES[soundStyle].start(t),
-    end: t => STYLES[soundStyle].end(t),
-    ping: t => STYLES[soundStyle].ping(t),
-    alarm: t => STYLES[soundStyle].alarm(t),
-    // Day end: short brass fanfare finishing on a big C major chord (same in every style)
+    // "Ready… set… GO!": three quick blips, a wobbly power-up zoom, then a chord stab with a drum hit
+    start: t => {
+      chip('G4', t, 0.07, { type: 'pulse12' });
+      chip('C5', t + 0.11, 0.07, { type: 'pulse12' });
+      chip('E5', t + 0.22, 0.07, { type: 'pulse12' });
+      tone(hz('C5'), t + 0.36, 0.42, { type: 'pulse25', gain: 0.09, attack: 0.005, sustain: true, to: hz('C7'), vibrato: { rate: 16, depth: 40 } });
+      ['C6', 'E6', 'G6'].forEach(n => chip(n, t + 0.82, 0.32, { gain: 0.06 }));
+      bass('C3', t + 0.82, 0.36);
+      noise(t + 0.82, 0.18, { gain: 0.25, filter: 5000 });
+    },
+    // "Stage clear!": a bouncy little 8-bit victory jingle with bass and a sparkle on top
+    end: t => {
+      const s = 0.085;  // one step
+      [['C6', 0, 1], ['G5', 1, 1], ['C6', 2, 1], ['E6', 3, 1], ['D6', 4, 1], ['E6', 5, 1], ['G6', 6, 4]]
+        .forEach(([n, at, len]) => chip(n, t + at * s, len * s - 0.012));
+      [['C4', 0, 2], ['G3', 2, 2], ['C4', 4, 2], ['C3', 6, 4]].forEach(([n, at, len]) => bass(n, t + at * s, len * s - 0.01));
+      ['G6', 'C7', 'E7', 'G7'].forEach((n, i) => chip(n, t + (7 + i * 0.5) * s, 0.05, { type: 'pulse12', gain: 0.045 }));
+      noise(t, 0.06, { gain: 0.15, filter: 6000 });
+      noise(t + 6 * s, 0.12, { gain: 0.18, filter: 4000 });
+    },
+    // Green -> orange: a cartoon "uh-oh!" with a droopy bend
+    ping: t => {
+      chip('A5', t, 0.12, { vibrato: { rate: 9, depth: 6 } });
+      tone(hz('F5'), t + 0.17, 0.34, { type: 'pulse25', gain: 0.1, attack: 0.003, sustain: true, to: hz('D5'), slide: 0.34, vibrato: { rate: 7, depth: 8 } });
+    },
+    // Orange -> red: a proper "red alert" klaxon, three rising whoops
+    alarm: t => {
+      for (let i = 0; i < 3; i++) {
+        const t0 = t + i * 0.5;
+        tone(300, t0, 0.44, { type: 'sawtooth', gain: 0.13, attack: 0.01, sustain: true, filter: 3200, to: 900, slide: 0.42 });
+        tone(150, t0, 0.44, { type: 'square', gain: 0.07, attack: 0.01, sustain: true, filter: 2000, to: 450, slide: 0.42 });
+      }
+    },
+    // Day end: the fanfare (ta-ta-ta TAAA ta TAAAA) as 8-bit chiptune, ending on a big wobbly C major chord
     fanfare: t => {
-      brass(N.G4, t, 0.14); brass(N.C5, t + 0.17, 0.14); brass(N.E5, t + 0.34, 0.14);
-      brass(N.G5, t + 0.51, 0.45);
-      brass(N.E5, t + 1.0, 0.14);
-      [N.C4, N.C5, N.E5, N.G5, N.C6].forEach(f => brass(f, t + 1.17, 1.8, 0.11));
-      [N.C6, N.E6, N.G6].forEach((f, i) => bell(f, t + 1.17 + i * 0.08, 1.8, 0.12));
+      const lead = [['G4', 0, 0.14], ['C5', 0.17, 0.14], ['E5', 0.34, 0.14], ['G5', 0.51, 0.45], ['E5', 1.0, 0.14]];
+      const harm = [['E4', 0, 0.14], ['G4', 0.17, 0.14], ['C5', 0.34, 0.14], ['E5', 0.51, 0.45], ['C5', 1.0, 0.14]];
+      lead.forEach(([n, at, d]) => chip(n, t + at, d - 0.01, { gain: 0.11 }));
+      harm.forEach(([n, at, d]) => chip(n, t + at, d - 0.01, { type: 'pulse12', gain: 0.06 }));
+      [['C3', 0, 0.3], ['G2', 0.34, 0.15], ['C3', 0.51, 0.45], ['G2', 1.0, 0.14]].forEach(([n, at, d]) => bass(n, t + at, d));
+      [0, 0.17, 0.34, 0.51, 1.0, 1.06, 1.12].forEach(at => noise(t + at, 0.05, { gain: 0.12, filter: 6000 }));
+      // Final chord: lead with vibrato, chord pad, deep bass, cymbal crash and a sparkly run up top
+      const T = t + 1.17;
+      chip('C6', T, 1.8, { gain: 0.1, sustain: false, vibrato: { rate: 6, depth: 14 } });
+      ['C5', 'E5', 'G5'].forEach(n => chip(n, T, 1.6, { gain: 0.055, sustain: false, vibrato: { rate: 6, depth: 6 } }));
+      tone(hz('C3'), T, 1.6, { type: 'triangle', gain: 0.3, attack: 0.003 });
+      noise(T, 0.6, { gain: 0.22, filter: 5000 });
+      ['C7', 'E7', 'G7', 'C8'].forEach((n, i) => chip(n, T + 0.1 + i * 0.06, 0.08, { type: 'pulse12', gain: 0.04 }));
     },
   };
 
@@ -709,8 +674,6 @@
   $('soundOn').checked = soundOn;
   $('volume').value = volume;
   $('soundOn').onchange = e => { soundOn = e.target.checked; saveSound(); if (soundOn) unlockAudio(); tick(); };
-  $('soundStyle').value = soundStyle;
-  $('soundStyle').onchange = e => { soundStyle = e.target.value; saveSound(); };
   $('volume').oninput = e => { volume = +e.target.value; if (master) master.gain.value = volume; saveSound(); };
   document.querySelectorAll('[data-sound]').forEach(b => b.onclick = () => {
     playSound(b.dataset.sound, true);
