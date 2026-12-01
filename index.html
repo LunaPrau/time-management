@@ -347,7 +347,7 @@
     }
 
     const nextAfter = current ? sessions.find(s => s.start >= current.end) : null;
-    $('next').textContent = nextAfter ? `Next: ${nextAfter.name} at ${fmt(nextAfter.start)}` : '';
+    $('next').textContent = nextAfter ? `NEXT ${nextAfter.name} at ${fmt(nextAfter.start)}` : '';
 
     display.classList.remove('green', 'orange', 'red');
     if (cls) display.classList.add(cls);
