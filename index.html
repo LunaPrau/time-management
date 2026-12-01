@@ -225,7 +225,8 @@
     <div class="rule">
       <strong>Colour rule:</strong> red = final third of the session (max 10 min),
       orange = the third before that (max 20 min left), green = the rest.
-      Thresholds are rounded to 5 min (or 2 min for very short sessions).
+      A third of 5 min or more rounds to the nearest 5 min, a third of 1–5 min to the nearest whole minute,
+      and sessions under 3 min split into exact thirds (e.g. a 1 min session is 20 s of each colour).
       Red also shows moving stripes and orange shows dots, so you can tell them apart without relying on colour.
     </div>
   </div>
@@ -280,23 +281,30 @@
   // 60 min -> orange at 20, red at 10
   // 30 min -> orange at 20, red at 10
   // 15 min -> orange at 10, red at 5
+  //  3 min -> orange at 2, red at 1
+  //  1 min -> equal thirds: orange at 40 s, red at 20 s
   // General: red = length/3 capped at 10, orange = 2 × red (so capped at 20).
-  // Rounded to the nearest 5 min, or nearest 2 min when below 5.
+  // A third of 5 min or more is rounded to the nearest 5 min, a third of 1–5 min to the nearest whole minute,
+  // and sessions under 3 min are split into exact thirds (in seconds).
   function roundNice(x) {
-    if (x >= 5) return Math.max(5, Math.round(x / 5) * 5);
-    return Math.max(1, Math.round(x / 2) * 2 || 1);
+    if (x >= 5) return Math.round(x / 5) * 5;
+    if (x >= 1) return Math.round(x);
+    return x;
   }
   function thresholds(length) {
     const red = Math.min(10, roundNice(length / 3));
     const orange = Math.min(20, 2 * red);
     return { red, orange };
   }
-  function phase(length, minsLeft) {
+  // remaining = exact time left in minutes (fractional), so sub-minute thresholds work
+  function phase(length, remaining) {
     const t = thresholds(length);
-    if (minsLeft <= t.red) return 'red';
-    if (minsLeft <= t.orange) return 'orange';
+    const eps = 1e-6;
+    if (remaining <= t.red + eps) return 'red';
+    if (remaining <= t.orange + eps) return 'orange';
     return 'green';
   }
+  const fmtThr = m => Number.isInteger(m) ? `${m}` : `${Math.round(m * 60)}s`;
 
   // ---------- Apply / save ----------
   function apply(text, { save = true } = {}) {
@@ -340,9 +348,9 @@
       const len = s.end - s.start;
       const t = thresholds(len);
       tr.innerHTML = `<td>${fmt(s.start)}–${fmt(s.end)}</td><td></td><td>${len} min</td>
-        <td title="orange at ${t.orange} min left, red at ${t.red} min left">
-          <span class="swatches"><span class="sw" style="background:var(--orange)"></span>${t.orange}
-          <span class="sw" style="background:var(--red)"></span>${t.red}</span></td>`;
+        <td title="orange at ${fmtThr(t.orange)}${Number.isInteger(t.orange) ? " min" : ""} left, red at ${fmtThr(t.red)}${Number.isInteger(t.red) ? " min" : ""} left">
+          <span class="swatches"><span class="sw" style="background:var(--orange)"></span>${fmtThr(t.orange)}
+          <span class="sw" style="background:var(--red)"></span>${fmtThr(t.red)}</span></td>`;
       tr.children[1].textContent = s.name;
       tbody.appendChild(tr);
     });
@@ -364,7 +372,7 @@
       const len = current.end - current.start;
       // Whole minutes remaining, counting down minute by minute (60 at the start, 1 in the final minute)
       const left = Math.ceil(current.end - now - 1e-9);
-      cls = phase(len, left);
+      cls = phase(len, current.end - now);
       $('status').textContent = 'Now';
       $('name').textContent = current.name;
       $('span').textContent = `${fmt(current.start)}–${fmt(current.end)}`;

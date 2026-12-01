@@ -25,9 +25,12 @@ https://wells-wood-research.github.io/time-management/
 | 60 min | 60–21 | 20–11 | 10–1 |
 | 30 min | 30–21 | 20–11 | 10–1 |
 | 15 min | 15–11 | 10–6 | 5–1 |
+| 3 min | 3 | 2 | 1 |
+| 1 min | first 20 s | middle 20 s | last 20 s |
 
 General rule: red covers the final third of the session (at most 10 min) and orange covers the third before that (at most 20 min left).
-Times round to 5 min, or to 2 min for very short sessions. Red shows moving stripes and orange shows dots, so you can tell them apart without colour.
+A third of 5 min or more rounds to the nearest 5 min, and a third of 1–5 min rounds to the nearest whole minute.
+Sessions under 3 min are split into exact thirds, measured in seconds. Red shows moving stripes and orange shows dots, so you can tell them apart without colour.
 
 ## Sounds
 
